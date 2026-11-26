@@ -1,0 +1,18 @@
+{
+  "name": "alffa-war-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Alffa War — shooter tático 2.5D com multiplayer online (servidor Node.js + WebSocket).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node tools/build.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,15 @@
+2026-11-26T17:05:42.550894083Z ==> Cloning from https://github.com/Alff3000/AlffaWar
+2026-11-26T17:05:42.799887Z ==> Checking out commit 63e9d6f143f532ad4d1f08e1afa71b3991103783 in branch main
+2026-11-26T17:05:44.099488735Z ==> Using Node.js version 24.22.1 (default)
+2026-11-26T17:05:44.099497445Z ==> Docs on specifying a Node.js version: https://render.com/docs/node-version
+2026-11-26T17:05:44.136823853Z ==> Running build command 'npm install'...
+2026-11-26T17:05:44.536395746Z npm error code ENOENT
+2026-11-26T17:05:44.536630742Z npm error syscall open
+2026-11-26T17:05:44.536685242Z npm error path /opt/render/project/src/package.json
+2026-11-26T17:05:44.536784204Z npm error errno -2
+2026-11-26T17:05:44.537095396Z npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/opt/render/project/src/package.json'
+2026-11-26T17:05:44.537242103Z npm error enoent This is related to npm not being able to find a file.
+2026-11-26T17:05:44.537246243Z npm error enoent
+2026-11-26T17:05:44.53849688Z npm error A complete log of this run can be found in: /opt/render/.cache/_logs/2026-11-26T17_05_44_244Z-debug-0.log
+2026-11-26T17:05:44.589836835Z ==> Build failed 😞
+2026-11-26T17:05:44.589859584Z ==> Common ways to troubleshoot your deploy: https://render.com/docs/troubleshooting-deploys
