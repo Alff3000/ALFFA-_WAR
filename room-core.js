@@ -37,6 +37,8 @@ class NetRoom {
     this.selectEnd = 0; this.nextRoundAt = 0; this.resultsEnd = 0; this.emptySince = null;
     this.evBuf = []; this.hist = new Map(); this.mapJSON = { a: '', b: '' };
     this.created = Date.now();
+    this.access = '';               // código de acesso (só o anfitrião vê; vazio = sala aberta)
+    this.bad = { t: 0, n: 0 };       // tentativas com código errado (trava contra adivinhação)
   }
   /* ----------------------------- utilidades ----------------------------- */
   get S() { return this.sim; }
@@ -48,7 +50,7 @@ class NetRoom {
   pickTeam() { const a = this.teamCount('alfa'), o = this.teamCount('omega'); return a <= o ? 'alfa' : 'omega'; }
   publicState() {
     return {
-      code: this.code, phase: this.phase, hostId: this.hostId, settings: this.settings,
+      code: this.code, phase: this.phase, hostId: this.hostId, settings: this.settings, locked: !!this.access,
       players: this.list().map(p => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, connected: p.connected, ping: Math.round(p.rtt || 0), op: p.operatorId, loadout: p.loadout })),
       parts: this.parts ? this.parts.map(q => ({ id: q.id, name: q.name, teamId: q.teamId, isHuman: q.isHuman, operatorId: q.operatorId })) : null,
       reservations: this.service.snapshot().reservations,
@@ -56,7 +58,22 @@ class NetRoom {
       match: this.match ? { round: this.match.round, score: this.match.score, over: this.match.over, winner: this.match.winner } : null,
     };
   }
-  pushState() { this.broadcast({ t: 'room', room: this.publicState() }); }
+  pushState() {
+    this.broadcast({ t: 'room', room: this.publicState() });
+    const h = this.players.get(this.hostId); if (h) this.send(h, { t: 'access', access: this.access }); // o código de acesso só vai para o anfitrião
+  }
+  /** código de acesso: 4 a 8 dígitos; '' deixa a sala aberta */
+  static cleanAccess(v) { const s = String(v == null ? '' : v).replace(/\D/g, '').slice(0, 8); return s.length >= 4 ? s : ''; }
+  newAccess() { let s = ''; for (let i = 0; i < 4; i++) s += NetEnv.randInt(10); return s; }
+  /** confere o código de quem quer entrar (com trava contra tentativas em série) */
+  checkAccess(v) {
+    if (!this.access) return null;
+    const now = Date.now(); if (now - this.bad.t > 10 * 60000) this.bad = { t: now, n: 0 };
+    if (this.bad.n >= 15) return 'Muitas tentativas com código errado nesta sala. Aguarde alguns minutos.';
+    if (!v) return 'Esta sala tem código de acesso. Peça o código ao anfitrião.';
+    if (String(v || '') === this.access) return null;
+    this.bad.n++; return 'Código de acesso incorreto.';
+  }
 
   /* ----------------------------- conexão ----------------------------- */
   addPlayer(ws, name) {
@@ -107,6 +124,7 @@ class NetRoom {
       case 'team': if (this.phase === 'lobby' && (m.team === 'alfa' || m.team === 'omega') && m.team !== p.team && this.teamCount(m.team) < 5) { p.team = m.team; p.ready = false; this.pushState(); } return;
       case 'ready': if (this.phase === 'lobby') { p.ready = !!m.ready; this.pushState(); } return;
       case 'settings': if (host && this.phase === 'lobby') { this.applySettings(m.settings); this.pushState(); } return;
+      case 'access': if (host) { this.access = m.mode === 'off' ? '' : m.mode === 'set' ? (NetRoom.cleanAccess(m.code) || this.access) : this.newAccess(); this.bad = { t: 0, n: 0 }; this.pushState(); } return;
       case 'kick': if (host && m.pid !== p.id) { const k = this.players.get(m.pid); if (k) { this.send(k, { t: 'kicked' }); this.removePlayer(k, 'kicked'); } } return;
       case 'start':
         if (!host) return;
@@ -203,7 +221,7 @@ class NetRoom {
     this.send(p, {
       t: 'round', round: m.round, score: m.score, settings: { ...this.settings },
       parts: this.parts.map(q => ({ id: q.id, name: q.name, teamId: q.teamId, isHuman: q.isHuman, operatorId: q.operatorId, loadout: q.loadout, round: q.round, total: q.total })),
-      agents: W.agents.map(x => ({ id: x.id, pid: x.pid, side: x.side })), you: a ? a.id : null,
+      agents: W.agents.map(x => ({ id: x.id, pid: x.pid, side: x.side, pet: x.pet ? { teamId: x.teamId, petOf: x.petOf } : undefined })), you: a ? a.id : null,
       attackSpawn: W.attackSpawn, map: this.mapState(true), time: W.time,
     });
   }
@@ -252,10 +270,11 @@ class NetRoom {
       const drop = p.q.splice(0, p.q.length - 3); const keep = p.q[0];
       for (const [, c] of drop) for (const k of ['reload', 'grenade', 'special', 'ultimate', 'vault']) if (c[k]) keep[1][k] = true;
       for (const [, c] of drop) if (c.slot && !keep[1].slot) keep[1].slot = c.slot;
+      for (const [, c] of drop) if (c.dogCmd && !keep[1].dogCmd) { keep[1].dogCmd = c.dogCmd; keep[1].dogX = c.dogX; keep[1].dogY = c.dogY; }
     }
     if (p.q.length) { const [seq, c] = p.q.shift(); p.ack = seq; p.last = c; return c; }
     if (!p.last) return S.emptyCmd();
-    const c = Object.assign({}, p.last, { reload: false, grenade: false, special: false, ultimate: false, vault: false, slot: null });
+    const c = Object.assign({}, p.last, { reload: false, grenade: false, special: false, ultimate: false, vault: false, slot: null, dogCmd: 0 });
     p.last = c; return c;
   }
   onInput(p, m) {
@@ -267,11 +286,12 @@ class NetRoom {
     }
     if (p.q.length > 30) p.q.splice(0, p.q.length - 30);
   }
-  /** comando compacto do cliente: [mx,my,aimX,aimY,aimH,bits,slot] */
+  /** comando compacto do cliente: [mx,my,aimX,aimY,aimH,bits,slot,[comandoBolth,x,y]|0] */
   unpackCmd(a) {
     if (!Array.isArray(a)) return this.S.emptyCmd();
     const b = a[5] | 0, F = ['fire', 'ads', 'sprint', 'crouch', 'leanL', 'leanR', 'interact', 'reload', 'grenade', 'special', 'ultimate', 'vault'];
     const c = { mx: a[0], my: a[1], aimX: a[2], aimY: a[3], aimH: a[4], slot: a[6] === 1 ? 'primary' : a[6] === 2 ? 'secondary' : null };
+    if (Array.isArray(a[7])) { c.dogCmd = a[7][0]; c.dogX = a[7][1]; c.dogY = a[7][2]; } // comando do Bolth
     F.forEach((k, i) => { c[k] = !!(b & (1 << i)); });
     return this.S.sanitizeCmd(c);
   }
@@ -370,7 +390,7 @@ class NetRoom {
         const out = {}; let n = 0;
         const put = (k, v, j) => { if (last[k] !== j) { out[k] = v; last[k] = j; n++; } };
         const px = (key, k) => { const v = r.X(k); put(key, v, r.xjs[k]); };
-        if (rel === 'hidden') { put('hid', 1, 1); put('state', r.f.state, r.js.state); if (ms.has(a.id)) px('trail', 'trail'); }
+        if (rel === 'hidden') { put('hid', 1, 1); put('state', r.f.state, r.js.state); if (ms.has(a.id)) px('trail', 'trail'); if (a.pet) { put('pet', true, true); put('teamId', a.teamId, a.teamId); put('side', a.side, a.side); put('petOf', a.petOf, a.petOf); } } // o cão existe para todos (posição só quando visível)
         else {
           put('hid', 0, 0);
           for (const k in r.f) put(k, r.f[k], r.js[k]);
@@ -470,9 +490,12 @@ function netAttach(manager, conn, ip, single) {
           room = r; player = p;
         } else if (m.action === 'create') {
           if (single && manager.rooms.size) return;
-          room = manager.create(); const res = room.addPlayer(conn, room.S.sanitizeName(m.name)); player = res.p;
+          room = manager.create(); room.access = m.access === '' ? '' : (NetRoom.cleanAccess(m.access) || room.newAccess());
+          const res = room.addPlayer(conn, room.S.sanitizeName(m.name)); player = res.p;
         } else if (m.action === 'join') {
           const r = find(m.code); if (!r) { send({ t: 'err', fatal: true, msg: 'Sala não encontrada. Confira o código.' }); return; }
+          const bad = single ? null : r.checkAccess(m.access); // sem servidor o anfitrião já aprova cada amigo pelos códigos
+          if (bad) { send({ t: 'err', fatal: true, accessFail: true, msg: bad }); return; }
           const res = r.addPlayer(conn, r.S.sanitizeName(m.name)); if (res.err) { send({ t: 'err', fatal: true, msg: res.err }); return; }
           room = r; player = res.p;
         } else return;

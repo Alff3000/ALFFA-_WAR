@@ -160,7 +160,7 @@ const WEAPONS = {
     spreadHip: 0.015, spreadAds: 0.006, spreadMove: 0.02, bloomMax: 0, range: 950, adsMove: 0.6, sound: 'vulca',
   },
   salvador: {
-    id: 'salvador', name: 'Escudo Salvador', short: 'ESCUDO', slot: 'ability', melee: true, shieldWeapon: true, spr: 'shield', block: 1.2, bashDmg: 80, bashPush: 560,
+    id: 'salvador', name: 'Escudo Salvador', short: 'ESCUDO', slot: 'ability', melee: true, shieldWeapon: true, spr: 'shield', sideFacesLeft: true, block: 1.2, bashDmg: 80, bashPush: 560,
     rpm: 60, auto: true, mag: Infinity, reserve: 0, reload: 0, recoil: 0, kick: 0,
     spreadHip: 0, spreadAds: 0, spreadMove: 0, bloomMax: 0, range: 44, adsMove: 0.9, moveMult: 0.85, sound: 'punch',
   },
@@ -254,7 +254,7 @@ const WeaponSprites = (() => {
     spreadHip: 0.015, spreadAds: 0.006, spreadMove: 0.02, bloomMax: 0, range: 950, adsMove: 0.6, sound: 'vulca',
   },
   salvador: {
-    id: 'salvador', name: 'Escudo Salvador', short: 'ESCUDO', slot: 'ability', melee: true, shieldWeapon: true, spr: 'shield', block: 1.2, bashDmg: 80, bashPush: 560,
+    id: 'salvador', name: 'Escudo Salvador', short: 'ESCUDO', slot: 'ability', melee: true, shieldWeapon: true, spr: 'shield', sideFacesLeft: true, block: 1.2, bashDmg: 80, bashPush: 560,
     rpm: 60, auto: true, mag: Infinity, reserve: 0, reload: 0, recoil: 0, kick: 0,
     spreadHip: 0, spreadAds: 0, spreadMove: 0, bloomMax: 0, range: 44, adsMove: 0.9, moveMult: 0.85, sound: 'punch',
   },
@@ -442,6 +442,10 @@ const ABILITIES = {
     desc: 'Arremessa uma cápsula congelante (3) que gela uma boa área por 12 s: inimigos ficam 60% mais lentos para andar e virar, recarregam 35% mais devagar; torretas e drones ficam 25% mais lentos. Quem fica 2,6 s colado na cápsula é congelado por 4 s.' },
   cryo_x: { name: 'CRYO-X', type: 'ultimate', uses: 1,
     desc: 'Saca o CRYO-X: jato congelante por até 7 s (3 cargas) que congela por 3 s os inimigos atingidos e cobre portas, janelas e paredes com gelo resistente; num vão de parede quebrada, ergue uma parede de gelo. O gelo tem 700 HP e racha conforme apanha.' },
+  war_companion: { name: 'Companheiro de Guerra', type: 'special', uses: 1,
+    desc: 'Chama o Bolth, cão de combate (160 HP, velocidade 4, máscara blindada indestrutível), que fica até o fim da partida ou até morrer. 1 vez por partida. Depois, X abre o menu de comandos: Acompanhar, Escudo, Atacar alvo, Guardar posição e Retornar.' },
+  elite_command: { name: 'Comando de Elite', type: 'ultimate', uses: 1, duration: 12,
+    desc: 'Bolth entra em desempenho máximo por 12 s: +25% de velocidade, mordida a cada 0,5 s, imobilização a cada 4 s e −25% de dano no corpo. Só com o Bolth vivo. 1 vez por partida.' },
   colossus: { name: 'Modo Colosso', type: 'ultimate', uses: 1, duration: 15,
     desc: 'Potência máxima: destrói paredes e objetos apenas passando por eles (até 4).' },
 };
@@ -508,9 +512,16 @@ const OPERATORS = [
   { id: 'glazor', name: 'Glazor', role: 'Controle criogênico', hpPts: 3, spdPts: 2,
     primary: ['smg', 'battle'], secondary: 'pistol', equipment: [{ id: 'frag', count: 2 }, { id: 'alarm', count: 2 }],
     special: 'cryo_capsule', ultimate: 'cryo_x', sprite: 'glazor', color: '#d9cfc0', accent: '#3fd6ff' },
+  { id: 'canis', name: 'Canis', role: 'Controle territorial · proteção · suporte ofensivo', hpPts: 3, spdPts: 2,
+    primary: ['smg', 'rifle'], secondary: 'pistol', equipment: [{ id: 'smoke', count: 2 }, { id: 'flash', count: 2 }, { id: 'shield', count: 1 }],
+    special: 'war_companion', ultimate: 'elite_command', sprite: 'canis', color: '#2e3a55', accent: '#c8ccd4' },
   // (operadores provisórios removidos: o elenco definitivo já preenche as 10 vagas do 5v5)
 ];
 const OPERATOR_BY_ID = Object.fromEntries(OPERATORS.map(o => [o.id, o]));
+/** Bolth, o cão do Canis: unidade da partida, não é um operador selecionável */
+const BOLTH_OP = { id: 'bolth', name: 'Bolth', role: 'Cão de combate', hpPts: 3, spdPts: 4, primary: [], secondary: 'pistol', equipment: [{ id: 'smoke', count: 0 }],
+  special: null, ultimate: null, sprite: 'bolth', color: '#e8e4dc', accent: '#ffd21a', pet: true };
+OPERATOR_BY_ID.bolth = BOLTH_OP;
 function opMaxHp(op) { return CONFIG.HEALTH_PTS[op.hpPts - 1]; }
 function opSpeed(op) { return CONFIG.SPEED_PTS[op.spdPts - 1]; }
 /** carga escolhida: {primary, equipment} (índices de opção) */
@@ -926,7 +937,8 @@ class GameMap {
  * =================================================================== */
 function emptyCmd() {
   return { mx: 0, my: 0, aimX: 0, aimY: 0, aimH: null, fire: false, ads: false, sprint: false, crouch: false,
-    leanL: false, leanR: false, interact: false, reload: false, slot: null, grenade: false, special: false, ultimate: false, vault: false };
+    leanL: false, leanR: false, interact: false, reload: false, slot: null, grenade: false, special: false, ultimate: false, vault: false,
+    dogCmd: 0, dogX: 0, dogY: 0 }; // dogCmd: comando para o Bolth (1..5) e ponto escolhido
 }
 const CHILL_TURN = 4.8; // rad/s (base 12 rad/s com -60%)
 class Agent {
@@ -1006,6 +1018,7 @@ class Agent {
     if (this.sonicT > 0) s *= 0.5;
     if (this.blurT > 0) s *= 0.6;
     if (this.chillT > 0) s *= 0.4; // Cápsula CRYO: -60%
+    if (this.heldT > 0) s *= BOLTH.HOLD_SLOW; // preso pela mandíbula do Bolth: -85%
     for (const b of this.buffs) if (b.speed) s *= b.speed;
     for (const a of this.world.auras) if (a.active && a.owner !== this && dist2(a.x, a.y, this.x, this.y) < a.r * a.r) s *= (a.team === this.teamId ? a.ally : a.enemy);
     return s;
@@ -1032,7 +1045,7 @@ class Agent {
     this.camoT = Math.max(0, (this.camoT || 0) - dt); this.revealT = Math.max(0, (this.revealT || 0) - dt);
     this.wireT = Math.max(0, (this.wireT || 0) - dt); this.sonicT = Math.max(0, (this.sonicT || 0) - dt); this.toxHazeT = Math.max(0, (this.toxHazeT || 0) - dt);
     this.chillT = Math.max(0, (this.chillT || 0) - dt); this.freezeT = Math.max(0, (this.freezeT || 0) - dt);
-    this.stunT = Math.max(0, (this.stunT || 0) - dt); this.shockSlowT = Math.max(0, (this.shockSlowT || 0) - dt);
+    this.stunT = Math.max(0, (this.stunT || 0) - dt); this.heldT = Math.max(0, (this.heldT || 0) - dt); this.shockSlowT = Math.max(0, (this.shockSlowT || 0) - dt);
     this.knockT = Math.max(0, (this.knockT || 0) - dt); this.heatHazeT = Math.max(0, (this.heatHazeT || 0) - dt); this.blackHazeT = Math.max(0, (this.blackHazeT || 0) - dt);
     this.punchT = Math.max(0, (this.punchT || 0) - dt); this.rootT = Math.max(0, this.rootT - dt); this.snareT = Math.max(0, this.snareT - dt); this.hazeT = Math.max(0, this.hazeT - dt);
     for (const w of Object.values(this.weapons)) { w.cooldown -= dt; w.bloom = Math.max(0, w.bloom - dt * 0.18); }
@@ -1072,7 +1085,7 @@ class Agent {
     if (ml > 1) { mx /= ml; my /= ml; }
     const moving = ml > 0.1;
     const firing = cmd.fire && this.canShoot();
-    this.running = up && cmd.sprint && moving && !cmd.ads && this.posture === 'stand' && !firing && !this.action;
+    this.running = up && cmd.sprint && moving && !cmd.ads && this.posture === 'stand' && !firing && !this.action && !(this.heldT > 0);
     this.ads = up && cmd.ads && !this.running;
     const leanT = (up && !this.running) ? (cmd.leanL ? -1 : cmd.leanR ? 1 : 0) : 0;
     this.lean += (leanT - this.lean) * Math.min(1, dt * 12);
@@ -1176,6 +1189,7 @@ class Agent {
     s += w.bloom;
     if (this.blindT > 0) s += 0.15 * (this.blindT / this.blindMax);
     if (this.blurT > 0) s += 0.12;
+    if (this.heldT > 0) s += 0.1; // preso pelo Bolth: mira bem pior
     return s;
   }
   /* ------------------------- movimento e colisão ------------------------- */
@@ -1236,7 +1250,7 @@ class Agent {
     // sobrevida absorve primeiro
     for (const s of this.shields) { const k = Math.min(s.amt, dmg); s.amt -= k; dmg -= k; if (dmg <= 0) break; }
     const dealt = amount;
-    if (by && by !== this) { this.lastHitBy = by; this.dmgDirs.push({ a: Math.atan2(by.y - this.y, by.x - this.x), t: 1.2 }); }
+    if (by && by !== this) { this.lastHitBy = by; this.lastHitT = this.world.time; this.dmgDirs.push({ a: Math.atan2(by.y - this.y, by.x - this.x), t: 1.2 }); }
     if (dmg <= 0) return dealt;
     this.hp -= dmg;
     if (this.state === 'down') { if (this.hp <= 0) this.die(by, info); return dealt; }
@@ -1265,6 +1279,144 @@ class Agent {
   }
 }
 const CONFIG_BURN_DPS = 8;
+
+/* ============================ 07b BOLTH (cão do Canis) ============================
+ * Bolth é um Agent especial (pet = true): usa o mesmo corpo, colisão, efeitos de
+ * status (gás, fogo, gelo, choque, som, arame, atordoamento...), visão e rede dos
+ * agentes. Não carrega arma: ataca com mordidas e imobiliza com a mandíbula.
+ * A máscara blindada é indestrutível e bloqueia os tiros que acertam a frente da
+ * cabeça (fechada) — aberta, o rosto fica exposto. Não conta como sobrevivente.
+ * A IA (DogBrain) fica em 10d_ai_dog.js; os comandos chegam do treinador atual.
+ * ================================================================================= */
+const BOLTH = {
+  HP: 160, BITE: 25, BITE_INT: 0.75, ELITE_BITE_INT: 0.5,
+  HOLD_MAX: 3.5, HOLD_CD: 8, ELITE_HOLD_CD: 4, HOLD_SLOW: 0.15,
+  ELITE_T: 12, ELITE_SPEED: 1.25, ELITE_DMG: 0.75,
+  REACH: 30,            // distância (centro a centro) para morder
+  BITE_ANIM: 0.36,      // 3 quadros: preparar · levantar a máscara · morder (dano no 3º)
+  GUARD_R: 260,         // alcance de detecção guardando posição
+  MASK_ARC: 1.0,        // meia-abertura (rad) da máscara vista de frente
+  KICKS: 2, KICK_DMG: 12,
+};
+const BOLTH_MODES = ['follow', 'shield', 'attack', 'guard', 'return'];
+const BOLTH_MODE_NAMES = { follow: 'Acompanhar', shield: 'Escudo', attack: 'Atacar alvo', guard: 'Guardar posição', return: 'Retornar' };
+// alturas do corpo de um cão grande (m): a cabeça fica entre 0,5 e 0,9 m
+const DOG_BODY = {
+  stand: { h: 0.9, head: 0.55, legs: 0.3, eye: 0.75, muzzle: 0.6, aim: 0.5 },
+  crouch: { h: 0.7, head: 0.42, legs: 0.22, eye: 0.6, muzzle: 0.45, aim: 0.4 },
+  down: { h: 0.35, head: 0.25, legs: 0.1, eye: 0.3, muzzle: 0.25, aim: 0.25 },
+};
+/** registro do Bolth na partida (fica no participante do Canis) */
+function bolthRec(p) { if (!p.bolth) p.bolth = { state: 'none', eliteUsed: false }; return p.bolth; }
+
+class Dog extends Agent {
+  constructor(world, owner, p) {
+    super(world, p, owner.side);
+    this.pet = true; this.petOf = owner.pid; this.trainerId = owner.id;
+    this.maxHp = this.hp = BOLTH.HP; this.speedMult = CONFIG.SPEED_PTS[3]; this.barricades = 0; this.equip = { id: 'smoke', count: 0, max: 0 };
+    this.mode = 'follow'; this.tgtId = 0; this.gx = 0; this.gy = 0;
+    this.biteA = 0; this.biteIdx = 0; this.biteTgt = 0; this.biteDone = true; this.biteCd = 0;
+    this.holdId = 0; this.holdT = 0; this.holdCd = 0; this.kicks = 0; this.maskOpen = false; this.eliteT = 0;
+    this.brain = new DogBrain(this, world);
+  }
+  get body() { return DOG_BODY[(this.state === 'down' || this.knockT > 0) ? 'down' : this.posture]; }
+  get elite() { return this.eliteT > 0; }
+  trainer() { return this.world.agentById(this.trainerId); }
+  setMode(m, extra = {}) {
+    if (m !== 'attack' && m !== 'guard') this.releaseHold();
+    if (m === 'return') this.releaseHold();
+    this.mode = m; this.tgtId = extra.tgtId || 0; if (extra.x != null) { this.gx = extra.x; this.gy = extra.y; }
+    if (this.brain) this.brain.reset();
+  }
+  startElite() { this.eliteT = BOLTH.ELITE_T; this.buffs.push({ speed: BOLTH.ELITE_SPEED, t: BOLTH.ELITE_T, elite: true }); this.world.emit({ type: 'dogElite', a: this }); }
+  /** a máscara bloqueia o tiro vindo de (x,y) na altura z? (explosões e efeitos de área não passam por aqui) */
+  shieldBlocks(x, y, z) {
+    if (this.state !== 'alive' || z == null) return false;
+    const front = Math.abs(angDiff(this.aim, Math.atan2(y - this.y, x - this.x))) < BOLTH.MASK_ARC;
+    const b = this.body, lo = this.maskOpen ? b.h - 0.08 : b.head - 0.12, hi = b.h + 0.06; // aberta: a máscara fica sobre a cabeça
+    return front && z >= lo && z <= hi;
+  }
+  speedNow() {
+    if (this.posture === 'crouch' && this.mode === 'shield') { // protegendo: acompanha o ritmo do treinador
+      const t = this.trainer(); this.posture = 'stand'; let s = super.speedNow(); this.posture = 'crouch';
+      return t && t.state === 'alive' ? Math.min(s, Math.max(60, t.speedNow() * 1.25)) : s * 0.6;
+    }
+    return super.speedNow();
+  }
+  update(cmd, dt) {
+    if (this.state === 'dead') return;
+    this.biteCd -= dt; this.holdCd -= dt; this.eliteT = Math.max(0, this.eliteT - dt);
+    super.update(cmd, dt);
+    if (this.state !== 'alive') { this.releaseHold(); return; }
+    this.combat(dt);
+  }
+  incapacitated() { return this.knockT > 0 || this.stunT > 0 || this.freezeT > 0 || this.rootT > 0; }
+  combat(dt) {
+    const W = this.world, inc = this.incapacitated();
+    if (inc) { this.releaseHold(); this.biteA = 0; this.biteDone = true; }
+    if (this.biteA > 0) {
+      this.biteA = Math.max(0, this.biteA - dt);
+      const k = 1 - this.biteA / BOLTH.BITE_ANIM; this.biteIdx = k < 0.34 ? 0 : k < 0.67 ? 1 : 2;
+      if (!this.biteDone && k >= 0.67) { this.biteDone = true; this.doBite(); } // dano uma única vez, no quadro da mordida
+    }
+    if (this.holdId) {
+      const t = W.agentById(this.holdId); this.holdT -= dt;
+      if (!t || t.state !== 'alive' || this.holdT <= 0 || dist(this.x, this.y, t.x, t.y) > 52) this.releaseHold();
+      else {
+        t.heldT = this.holdT; t.heldBy = this.id;
+        const ang = Math.atan2(t.y - this.y, t.x - this.x), d = dist(this.x, this.y, t.x, t.y);
+        if (d > 22) this.moveBy(Math.cos(ang) * Math.min(d - 22, 260 * dt), Math.sin(ang) * Math.min(d - 22, 260 * dt));
+        this.aim = ang;
+        if (this.biteA <= 0 && this.biteCd <= 0 && !inc) this.startBite(t);
+      }
+    }
+    this.maskOpen = (this.biteA > 0 && this.biteIdx >= 1) || !!this.holdId;
+    if (this.holdId && this.biteA <= 0) this.biteIdx = 2;
+  }
+  canBite(t) { return t && t.state === 'alive' && t.teamId !== this.teamId && !this.incapacitated() && this.biteA <= 0 && this.biteCd <= 0 && dist(this.x, this.y, t.x, t.y) <= BOLTH.REACH; }
+  startBite(t) {
+    this.biteA = BOLTH.BITE_ANIM; this.biteIdx = 0; this.biteDone = false; this.biteTgt = t.id;
+    this.biteCd = this.elite ? BOLTH.ELITE_BITE_INT : BOLTH.BITE_INT; this.aim = Math.atan2(t.y - this.y, t.x - this.x);
+    this.world.emit({ type: 'dogBite', a: this });
+  }
+  doBite() {
+    const W = this.world, t = W.agentById(this.biteTgt);
+    if (!t || t.state !== 'alive' || dist(this.x, this.y, t.x, t.y) > BOLTH.REACH + 16) return;
+    if (t.shieldBlocks(this.x, this.y)) { // escudo do Castol / Hipersom entre os dois
+      W.emit({ type: 'impact', x: (this.x + t.x) / 2, y: (this.y + t.y) / 2, z: 0.6, kind: 'shield' });
+      if (t.weapon && t.weapon.def.id === 'hshield') { const a = Math.atan2(this.y - t.y, this.x - t.x); this.push = { vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, t: 0.25 }; this.knockT = 0.5; this.knockAim = this.aim; this.releaseHold(); }
+      return;
+    }
+    W.applyDamage(t, BOLTH.BITE, this, { region: 'torso', weapon: 'bite', melee: true });
+    W.emit({ type: 'blood', x: t.x, y: t.y, z: 0.7, ang: this.aim, region: 'torso' });
+    if (!this.holdId && this.holdCd <= 0 && t.state === 'alive') {
+      // só um alvo por vez: não prende quem já está preso por outro cão
+      if (!(t.heldT > 0)) { this.holdId = t.id; this.holdT = BOLTH.HOLD_MAX; this.kicks = 0; t.heldT = this.holdT; t.heldBy = this.id; W.emit({ type: 'dogHold', a: this, b: t }); W.cancelAction(t); }
+    }
+  }
+  releaseHold() {
+    if (!this.holdId) return;
+    const t = this.world.agentById(this.holdId);
+    if (t && t.heldBy === this.id) { t.heldT = 0; t.heldBy = 0; }
+    this.holdId = 0; this.holdCd = this.elite ? BOLTH.ELITE_HOLD_CD : BOLTH.HOLD_CD; this.maskOpen = this.biteA > 0 && this.biteIdx >= 1;
+    this.world.emit({ type: 'dogRelease', a: this });
+  }
+  takeDamage(amount, by, info = {}) {
+    if (this.eliteT > 0 && !info.explosive) amount *= BOLTH.ELITE_DMG; // −25% no corpo durante o Comando de Elite
+    if (info.melee && by && by.id === this.holdId) { // quem está preso pode se soltar no corpo a corpo
+      if (info.kick) { if (++this.kicks >= BOLTH.KICKS) this.releaseHold(); } else this.releaseHold();
+    }
+    return super.takeDamage(amount, by, info);
+  }
+  goDown(by, info) { this.die(by, info); } // o cão não fica incapacitado por dano: morre
+  die(by, info = {}) {
+    if (this.state === 'dead') return;
+    this.releaseHold(); this.biteA = 0; this.eliteT = 0; this.maskOpen = false; this.mode = 'follow';
+    const p = this.world.match.participants.find(q => q.id === this.petOf); if (p) bolthRec(p).state = 'dead';
+    super.die(by, info);
+    this.world.emit({ type: 'dogDead', a: this });
+  }
+}
 
 /* ============================ 08 COMBAT ============================
  * Simulação de disparos em 3D: origem no cano (x,y,z), direção horizontal,
@@ -1384,7 +1536,7 @@ const CombatMixin = {
       if (zIn > body.h) { tHit = e.t + (zIn - body.h) / -slope; zHit = body.h - 0.02; }
       if (zIn < 0) { continue; }
       if (!this.canDamage(shooter, b)) continue;  // fogo amigo desativado: atravessa aliados
-      if (b.shieldBlocks(ox, oy)) { this.emit({ type: 'impact', x: ox + dx * e.t, y: oy + dy * e.t, z: zIn, kind: 'shield' }); return endAt(e.t, 'air'); }
+      if (b.shieldBlocks(ox, oy, zHit)) { this.emit({ type: 'impact', x: ox + dx * e.t, y: oy + dy * e.t, z: zIn, kind: 'shield' }); return endAt(e.t, 'air'); }
       let region = zHit >= body.head ? 'head' : zHit < body.legs ? 'limb' : 'torso';
       if (region === 'torso' && b.state !== 'down') { // braços: lateral do tronco
         const perp = Math.abs((e.cx - ox) * dy - (e.cy - oy) * dx);
@@ -2522,6 +2674,37 @@ Object.assign(ABILITY_IMPL, {
   sonic_boom: class extends Ability {
     use() { this.consume(); const a = this.a; if (a.slot !== 'primary') { a.slot = 'primary'; a.switchT = 0; } a.world.sonicPulse(a, true); }
   },
+  /* ---------------- Canis ----------------
+   * 1 vez por PARTIDA: o estado fica no participante (p.bolth, só na autoridade).
+   * st/eu são cópias sincronizadas para o cliente (HUD, botões). */
+  war_companion: class extends Ability {
+    constructor(a, id) { super(a, id); this.st = a.p && a.p.bolth ? a.p.bolth.state : 'none'; }
+    get rec() { return bolthRec(this.a.p); }
+    ready() { return this.st === 'none'; }
+    activate() {
+      const W = this.a.world; this.st = this.rec.state;
+      if (this.st === 'alive') return false; // com o Bolth em campo o X abre o menu de comandos (no cliente)
+      if (this.st === 'dead') { W.emit({ type: 'deny', a: this.a, msg: 'Bolth foi eliminado nesta partida' }); return false; }
+      return super.activate();
+    }
+    use() { const d = this.a.world.spawnDog(this.a); if (!d) return false; this.rec.state = this.st = 'alive'; this.uses = 0; }
+    update(dt) { super.update(dt); this.st = this.rec.state; }
+    hud() { return { name: this.def.name, uses: this.st === 'none' ? 1 : 0, maxUses: 1, active: 0, dur: 0, dog: this.st }; }
+  },
+  elite_command: class extends Ability {
+    constructor(a, id) { super(a, id); this.eu = !!(a.p && a.p.bolth && a.p.bolth.eliteUsed); }
+    get rec() { return bolthRec(this.a.p); }
+    dog() { return this.a.world.dogOf ? this.a.world.dogOf(this.a.p) : null; }
+    ready() { const d = this.dog(); return !this.eu && !!d && d.state === 'alive'; }
+    activate() {
+      const d = this.dog();
+      if (!this.eu && (!d || d.state !== 'alive')) { this.a.world.emit({ type: 'deny', a: this.a, msg: d ? 'Bolth foi eliminado' : 'Chame o Bolth primeiro' }); return false; }
+      return super.activate();
+    }
+    use() { const d = this.dog(); this.rec.eliteUsed = this.eu = true; this.uses = 0; this.active = BOLTH.ELITE_T; d.startElite(); }
+    update(dt) { super.update(dt); this.eu = this.rec.eliteUsed; const d = this.active > 0 && this.dog(); if (this.active > 0 && (!d || d.state !== 'alive')) this.active = 0; }
+    hud() { return { name: this.def.name, uses: this.eu ? 0 : 1, maxUses: 1, active: this.active, dur: BOLTH.ELITE_T }; }
+  },
   colossus: class extends Ability {
     use() { this.consume(); this.active = 15; this.a.colosso = 4; }
     update(dt) { if (this.active > 0) { this.active -= dt; if (this.active <= 0 || this.a.colosso <= 0) { this.active = 0; this.a.colosso = 0; } } }
@@ -2664,6 +2847,7 @@ class BotBrain {
   }
   finish(cmd, dt, desired, combat) {
     const a = this.a;
+    this.dogPlan(cmd);
     const ff = this.flashFrom;
     if (this.holsterAt && this.w.time > this.holsterAt && !cmd.special && !cmd.fire && !this.util) {
       if (a.slot !== 'primary' && a.slot !== 'secondary' && a.slot !== 'salvador' && a.slot !== 'inferno') cmd.slot = a.weapons.primary ? 'primary' : 'secondary';
@@ -3521,6 +3705,155 @@ Object.assign(BotBrain.prototype, {
   },
 });
 
+/* ============================ 10d AI · BOLTH ============================
+ * DogBrain: inteligência do Bolth. Produz o mesmo comando (emptyCmd) de qualquer
+ * agente e reaproveita a navegação dos bots (A* com mapa de perigo, portas,
+ * obstáculos, rota recalculada quando o mapa muda). Só "sabe" o que ele mesmo vê
+ * ou o que a equipe sabe (marcações, alarmes, avistamentos recentes).
+ * Também: bots que treinam o Bolth (Canis ou quem herdou o comando).
+ * ======================================================================= */
+class DogBrain {
+  constructor(a, w) {
+    this.a = a; this.w = w; this.path = null; this.pi = 0; this.goalKey = null; this.repathT = 0; this.doorT = 0;
+    this.desired = a.aim; this.lostT = 0; this.stuckT = 0; this.last = null; this.chase = 0; this.seenAt = null;
+  }
+  reset() { this.path = null; this.goalKey = null; this.lostT = 0; this.chase = 0; this.seenAt = null; }
+  danger() { return this.w.dangerFor(this.a.teamId, false, false); }
+  look(x, y) { this.desired = Math.atan2(y - this.a.y, x - this.a.x); }
+  moveTo(cmd, gx, gy, opts) { return BotBrain.prototype.moveTo.call(this, cmd, gx, gy, opts); }
+  /** um inimigo é conhecido se o cão o vê, se o treinador o vê ou se a equipe o avistou há instantes */
+  known(b, fresh = 0.6) {
+    const d = this.a, t = d.trainer();
+    if (!b || b.state !== 'alive' || b.teamId === d.teamId) return null;
+    if (d.visible.has(b.id) || (t && t.visible.has(b.id))) return { x: b.x, y: b.y, see: true };
+    const i = this.w.intel[d.teamId].get(b.id); if (i && this.w.time - i.t < fresh) return { x: i.x, y: i.y, see: false };
+    return null;
+  }
+  /** escolhe um novo treinador quando o atual é eliminado */
+  pickTrainer() {
+    const d = this.a, W = this.w; let t = d.trainer();
+    if (t && t.state !== 'dead') return t;
+    let best = null, bd = 1e9;
+    for (const b of W.agents) if (!b.pet && b.teamId === d.teamId && b.state === 'alive') { const dd = dist(d.x, d.y, b.x, b.y); if (dd < bd) { bd = dd; best = b; } }
+    if (best) { d.trainerId = best.id; d.setMode('follow'); W.emit({ type: 'dogTrainer', a: d, b: best }); }
+    return best;
+  }
+  think(dt) {
+    const d = this.a, W = this.w, cmd = emptyCmd();
+    this.repathT -= dt; this.doorT -= dt;
+    if (d.state !== 'alive' || W.phase === 'ended') return this.finish(cmd, dt);
+    if (d.elite) this.repathT = Math.min(this.repathT, 0.5); // Comando de Elite: resposta imediata
+    const t = this.pickTrainer();
+    if (d.holdId) { this.look(...this.posOf(d.holdId)); return this.finish(cmd, dt); } // prendendo: o combate cuida da mordida
+    // treinador incapacitado: fica por perto e defende quem chegar (a não ser que tenha outra ordem)
+    if (t && t.state === 'down' && (d.mode === 'follow' || d.mode === 'shield')) return this.protect(cmd, dt, t);
+    switch (d.mode) {
+      case 'shield': this.shield(cmd, dt, t); break;
+      case 'attack': this.attack(cmd, dt, t); break;
+      case 'guard': this.guard(cmd, dt); break;
+      case 'return': if (!t || this.moveTo(cmd, t.x, t.y, { tol: 46, run: true })) d.setMode('follow'); else cmd.sprint = true; break;
+      default: this.follow(cmd, dt, t);
+    }
+    return this.finish(cmd, dt);
+  }
+  posOf(id) { const b = this.w.agentById(id); return b ? [b.x, b.y] : [this.a.x + Math.cos(this.a.aim), this.a.y + Math.sin(this.a.aim)]; }
+  /** persegue e morde o alvo; devolve false quando perdeu o alvo de vez */
+  pursue(cmd, dt, b, giveUp = 4.5) {
+    const d = this.a, k = this.known(b);
+    if (!b || b.state !== 'alive') return false;
+    if (k) { this.seenAt = { x: k.x, y: k.y }; this.lostT = 0; } else this.lostT += dt;
+    if (!this.seenAt || this.lostT > giveUp) return false;
+    const dd = dist(d.x, d.y, b.x, b.y);
+    if (k && dd <= BOLTH.REACH) { this.look(b.x, b.y); if (d.canBite(b)) d.startBite(b); cmd.mx = (b.x - d.x) / (dd || 1) * 0.2; cmd.my = (b.y - d.y) / (dd || 1) * 0.2; return true; }
+    const arrived = this.moveTo(cmd, this.seenAt.x, this.seenAt.y, { tol: k ? 14 : 20, run: true });
+    if (!k && arrived) this.lostT += dt * 4; // chegou onde o viu por último e não o encontrou
+    // sem rota até o alvo: desiste mais rápido
+    if (this.path && this.path.length === 0 && dd > 60) this.lostT += dt * 2;
+    if (k && dd < 90) this.look(b.x, b.y);
+    cmd.sprint = true;
+    return true;
+  }
+  follow(cmd, dt, t) {
+    const d = this.a, W = this.w;
+    if (!t) { this.idle(cmd); return; }
+    // alguém feriu o treinador: persegue (se for possível detectá-lo)
+    if (!this.chase && t.lastHitBy && W.time - (t.lastHitT || -9) < 1.2 && t.lastHitBy.teamId !== d.teamId && this.known(t.lastHitBy)) { this.chase = t.lastHitBy.id; this.lostT = 0; this.seenAt = null; }
+    if (this.chase) {
+      const b = W.agentById(this.chase);
+      if (this.pursue(cmd, dt, b, 3.5) && dist(d.x, d.y, t.x, t.y) < 900) return;
+      this.chase = 0; this.seenAt = null; this.path = null;
+    }
+    // ao lado do treinador, um pouco atrás (sem bloquear portas)
+    const side = (d.id % 2 ? 1 : -1), ang = t.aim + Math.PI * 0.75 * side;
+    const gx = t.x + Math.cos(ang) * 34, gy = t.y + Math.sin(ang) * 34, far = dist(d.x, d.y, t.x, t.y);
+    if (far > 52) { this.moveTo(cmd, W.map.walkable(t.x, t.y, gx, gy) ? gx : t.x, W.map.walkable(t.x, t.y, gx, gy) ? gy : t.y, { tol: 12, run: far > 130 }); }
+    else { this.desired = t.aim; if (t.moveSpeed < 5 && far < 30) { cmd.mx = (d.x - t.x) * 0.02; cmd.my = (d.y - t.y) * 0.02; } }
+  }
+  shield(cmd, dt, t) {
+    const d = this.a, W = this.w;
+    if (!t || t.state !== 'alive') { this.follow(cmd, dt, t); return; }
+    cmd.crouch = true;
+    // à frente do treinador, na direção da mira dele, com a máscara voltada para lá
+    let gx = t.x + Math.cos(t.aim) * 30, gy = t.y + Math.sin(t.aim) * 30;
+    if (!W.map.walkable(t.x, t.y, gx, gy)) { gx = t.x + Math.cos(t.aim) * 18; gy = t.y + Math.sin(t.aim) * 18; }
+    const dd = dist(d.x, d.y, gx, gy);
+    if (dist(d.x, d.y, t.x, t.y) > 90) { cmd.crouch = false; this.moveTo(cmd, t.x, t.y, { tol: 30, run: true }); return; }
+    if (dd > 4) { const k = Math.min(1, dd / 14); cmd.mx = (gx - d.x) / dd * k; cmd.my = (gy - d.y) / dd * k; }
+    this.desired = t.aim;
+  }
+  attack(cmd, dt, t) {
+    const d = this.a, b = this.w.agentById(d.tgtId);
+    if (!this.pursue(cmd, dt, b, 5)) { d.setMode('follow'); this.w.emit({ type: 'dogLost', a: d, b: t }); }
+  }
+  guard(cmd, dt) {
+    const d = this.a, W = this.w;
+    if (this.chase) {
+      const b = W.agentById(this.chase);
+      if (this.pursue(cmd, dt, b, 2.5) && dist(d.gx, d.gy, d.x, d.y) < 520) return;
+      this.chase = 0; this.seenAt = null; this.path = null;
+    }
+    // inimigos que entram no alcance (e que o cão consegue ver)
+    let best = null, bd = BOLTH.GUARD_R;
+    for (const id of d.visible) { const b = W.agentById(id); if (!b || b.state !== 'alive') continue; const dd = dist(d.gx, d.gy, b.x, b.y); if (dd < bd) { bd = dd; best = b; } }
+    if (best) { this.chase = best.id; this.lostT = 0; this.seenAt = { x: best.x, y: best.y }; this.pursue(cmd, dt, best, 2.5); return; }
+    if (this.moveTo(cmd, d.gx, d.gy, { tol: 10, run: dist(d.x, d.y, d.gx, d.gy) > 140 })) this.idle(cmd);
+  }
+  protect(cmd, dt, t) {
+    const d = this.a, W = this.w;
+    let best = null, bd = 230;
+    for (const id of d.visible) { const b = W.agentById(id); if (!b || b.state !== 'alive') continue; const dd = dist(t.x, t.y, b.x, b.y); if (dd < bd) { bd = dd; best = b; } }
+    if (best) { this.pursue(cmd, dt, best, 1.5); return this.finish(cmd, dt); }
+    if (dist(d.x, d.y, t.x, t.y) > 36) this.moveTo(cmd, t.x, t.y, { tol: 26, run: true }); else this.idle(cmd);
+    return this.finish(cmd, dt);
+  }
+  idle(cmd) { this.desired += Math.sin(this.w.time * 0.7 + this.a.id) * 0.01; }
+  finish(cmd, dt) {
+    const d = this.a;
+    // travado em algo: força nova rota
+    if (Math.hypot(cmd.mx, cmd.my) > 0.3 && d.moveSpeed < 8) { this.stuckT += dt; if (this.stuckT > 0.8) { this.path = null; this.repathT = 0; this.stuckT = 0; cmd.mx += rand(-0.6, 0.6); cmd.my += rand(-0.6, 0.6); } } else this.stuckT = 0;
+    const a = this.desired != null ? this.desired : d.aim;
+    cmd.aimX = d.x + Math.cos(a) * 100; cmd.aimY = d.y + Math.sin(a) * 100; cmd.aimH = d.body.aim;
+    return cmd;
+  }
+}
+
+/* ---------- bots treinadores: convocam o Bolth, mandam atacar e usam o Comando de Elite ---------- */
+Object.assign(BotBrain.prototype, {
+  dogPlan(cmd) {
+    const a = this.a, W = this.w;
+    if (a.heldT > 0) { cmd.interact = !a._fPrev; return; } // preso pelo Bolth inimigo: chuta para se soltar
+    if (a.state !== 'alive' || W.phase === 'ended') return;
+    if (a.op.special === 'war_companion' && a.abilities.special.ready() && !a.action && (W.phase === 'action' || W.timer < 8)) cmd.special = true;
+    const d = W.agents.find(x => x.pet && x.state === 'alive' && x.trainerId === a.id); if (!d) return;
+    const t = this.target;
+    if (t && t.state === 'alive' && d.mode === 'follow' && !d.holdId && dist(d.x, d.y, t.x, t.y) < 520 && W.time > (this.dogCmdT || 0)) {
+      cmd.dogCmd = 3; cmd.dogX = t.x; cmd.dogY = t.y; this.dogCmdT = W.time + 2.5;
+      if (a.op.ultimate === 'elite_command' && a.abilities.ultimate.ready() && Math.random() < 0.35) cmd.ultimate = true;
+    }
+    if (d.mode === 'attack' && a.state === 'alive' && a.hp < a.maxHp * 0.35 && !t && W.time > (this.dogCmdT || 0)) { cmd.dogCmd = 5; this.dogCmdT = W.time + 3; }
+  },
+});
+
 /* ============================ 11 WORLD ============================
  * Estado completo de UMA rodada + gerenciamento de fases:
  *   prep (15 s) -> action (3 min) -> planted (35 s) -> ended
@@ -3564,6 +3897,46 @@ class World {
     const carrier = atk.find(a => a.isHuman) || pick(atk);
     if (carrier) { carrier.carrying = true; this.bomb.carrier = carrier; }
     for (const a of this.agents) if (!a.isHuman || CONFIG.AUTOPLAY) a.brain = new BotBrain(a, this);
+    // Bolth continua na partida enquanto estiver vivo: volta ao lado do Canis em cada rodada
+    for (const p of this.match.participants) if (p.bolth && p.bolth.state === 'alive') { const o = this.agents.find(a => a.pid === p.id); if (o) this.spawnDog(o); }
+  }
+  /* --------------------------- Bolth (cão do Canis) --------------------------- */
+  dogOf(p) { return p ? this.agents.find(a => a.pet && a.petOf === p.id) : null; }
+  spawnDog(owner) {
+    if (this.dogOf(owner.p)) return null;
+    const p = owner.p, z = { kills: 0, deaths: 0, damage: 0, downs: 0 };
+    const pp = { id: 'bolth_' + p.id, name: 'Bolth', isHuman: false, teamId: p.teamId, operatorId: 'bolth', loadout: { primary: null, secondary: 'pistol', equipment: 'smoke' }, round: z, total: { ...z } };
+    const d = new Dog(this, owner, pp), m = this.map;
+    let best = null;
+    for (let k = 0; k < 16 && !best; k++) {
+      const ang = owner.aim + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5, r = 26 + (k > 8 ? 10 : 0), x = owner.x + Math.cos(ang) * r, y = owner.y + Math.sin(ang) * r;
+      if (!m.blocksMove(m.tileOf(x), m.tileOf(y)) && m.walkable(owner.x, owner.y, x, y)) best = [x, y];
+    }
+    [d.x, d.y] = best || [owner.x, owner.y]; d.aim = owner.aim; d.resolve();
+    d.cmd.aimX = d.x + Math.cos(d.aim) * 100; d.cmd.aimY = d.y + Math.sin(d.aim) * 100;
+    this.agents.push(d);
+    this.emit({ type: 'dogSummon', a: d, owner });
+    return d;
+  }
+  /** comando do treinador (validado aqui, na autoridade da partida) */
+  dogCommand(a, c) {
+    const d = this.agents.find(x => x.pet && x.state === 'alive' && x.trainerId === a.id); if (!d || a.state === 'dead') return;
+    const k = c.dogCmd, mode = BOLTH_MODES[k - 1]; if (!mode) return;
+    if (mode === 'attack') {
+      let best = null, bd = 80;
+      for (const b of this.agents) {
+        if (b.teamId === a.teamId || b.state !== 'alive') continue;
+        const known = a.visible.has(b.id) || d.visible.has(b.id) || (b.marked > 0 && b.markedTeam === a.teamId);
+        const dd = dist(b.x, b.y, c.dogX, c.dogY); if (known && dd < bd) { bd = dd; best = b; }
+      }
+      if (!best) { this.emit({ type: 'deny', a, msg: 'Aponte para um inimigo visível' }); return; }
+      d.setMode('attack', { tgtId: best.id });
+    } else if (mode === 'guard') {
+      const m = this.map, tx = m.tileOf(c.dogX), ty = m.tileOf(c.dogY);
+      if (!m.inside(tx, ty) || m.blocksMove(tx, ty)) { this.emit({ type: 'deny', a, msg: 'Escolha um lugar livre no chão' }); return; }
+      d.setMode('guard', { x: c.dogX, y: c.dogY });
+    } else d.setMode(mode);
+    this.emit({ type: 'dogCmd', a, d, mode });
   }
   /* --------------------------- tick --------------------------- */
   step(dt, cmds) {
@@ -3580,6 +3953,7 @@ class World {
 
     for (const a of this.agents) {
       let c = cmds.get(a.id) || (a.brain ? a.brain.think(dt) : emptyCmd());
+      if (c.dogCmd && this.phase !== 'ended') this.dogCommand(a, c);
       if (this.phase === 'ended') { c = Object.assign(emptyCmd(), { aimX: c.aimX, aimY: c.aimY, crouch: a.posture === 'crouch' }); }
       if (this.lagComp && c.fire && a.isHuman && !a.brain) this.lagComp(a, c, dt); // multiplayer: compensação de latência
       else a.update(c, dt);
@@ -3687,16 +4061,18 @@ class World {
     }
     for (const [, m] of Object.entries(this.intel)) for (const [k, v] of m) if (this.time - v.t > 12) m.delete(k);
   }
-  teamHasOtherUp(b) { return this.agents.some(a => a !== b && a.teamId === b.teamId && a.state === 'alive'); }
+  teamHasOtherUp(b) { return this.agents.some(a => a !== b && !a.pet && a.teamId === b.teamId && a.state === 'alive'); }
   /* --------------------------- interações (F) --------------------------- */
   findInteraction(a) {
     if (a.state !== 'alive') return null;
+    if (a.heldT > 0) return { type: 'kick', label: 'Chutar o Bolth para se soltar' };
+    if (a.pet) return this.findDoor(a);
     const atk = a.side === 'atk', b = this.bomb, map = this.map;
     if (atk && b.state === 'dropped' && dist(a.x, a.y, b.x, b.y) < 30) return { type: 'pickup', label: 'Recolher desativador' };
     for (const bx of this.boxes) if (bx.team === a.teamId && dist(a.x, a.y, bx.x, bx.y) < 36) return bx.used.has(a.id) ? { type: 'none', label: 'Caixa já usada por você' } : { type: 'resupply', box: bx, label: 'Reabastecer munição e equipamentos' };
     if (!atk && b.state === 'planted' && dist(a.x, a.y, b.x, b.y) < 42) return { type: 'defuse', need: CONFIG.ROUND.defuse, label: 'Desarmar desativador' };
     if (atk && a.carrying && this.phase === 'action') { const s = map.siteAt(a.x, a.y); if (s) return { type: 'plant', need: CONFIG.ROUND.plant, label: `Plantar desativador (${s.id})`, site: s }; }
-    for (const o of this.agents) if (o !== a && o.teamId === a.teamId && o.state === 'down' && dist(a.x, a.y, o.x, o.y) < 34) return { type: 'revive', need: CONFIG.ROUND.revive, target: o, label: `Reanimar ${o.op.name}` };
+    for (const o of this.agents) if (o !== a && !o.pet && o.teamId === a.teamId && o.state === 'down' && dist(a.x, a.y, o.x, o.y) < 34) return { type: 'revive', need: CONFIG.ROUND.revive, target: o, label: `Reanimar ${o.op.name}` };
     if (a.carrying && atk && this.phase === 'prep') { /* sem plantio na preparação */ }
     const tx0 = map.tileOf(a.x), ty0 = map.tileOf(a.y); let best = null, bd = 1e9; const T = map.T;
     for (let ty = ty0 - 1; ty <= ty0 + 1; ty++) for (let tx = tx0 - 1; tx <= tx0 + 1; tx++) {
@@ -3714,7 +4090,32 @@ class World {
     }
     return best;
   }
+  /** o cão só abre/fecha portas */
+  findDoor(a) {
+    const map = this.map, T = map.T, tx0 = map.tileOf(a.x), ty0 = map.tileOf(a.y);
+    for (let ty = ty0 - 1; ty <= ty0 + 1; ty++) for (let tx = tx0 - 1; tx <= tx0 + 1; tx++) {
+      if (!map.inside(tx, ty) || map.objAt(tx, ty) !== OB.DOOR || map.st(tx, ty).broken || map.iced(tx, ty)) continue;
+      const cx = clamp(a.x, tx * T, tx * T + T), cy = clamp(a.y, ty * T, ty * T + T); if (dist(a.x, a.y, cx, cy) > CONFIG.RADIUS + 14) continue;
+      const ctr = map.center(tx, ty), occupied = this.agents.some(q => q.alive && Math.abs(q.x - ctr.x) < T / 2 + CONFIG.RADIUS - 2 && Math.abs(q.y - ctr.y) < T / 2 + CONFIG.RADIUS - 2);
+      return { type: 'door', tile: [tx, ty], label: '', occupied };
+    }
+    return null;
+  }
+  /** preso pela mandíbula do Bolth: F chuta o cão (2 chutes soltam) */
+  kickDog(a) {
+    const d = this.agentById(a.heldBy); if (!d || d.state !== 'alive' || this.time < (a.kickAt || 0)) return;
+    a.kickAt = this.time + 0.55; this.emit({ type: 'punch', a, x: d.x, y: d.y });
+    this.applyDamage(d, BOLTH.KICK_DMG, a, { region: 'torso', weapon: 'kick', melee: true, kick: true });
+    if (d.holdId !== a.id) { const ang = Math.atan2(d.y - a.y, d.x - a.x); d.push = { vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260, t: 0.2 }; }
+  }
   handleInteract(a, cmd, dt) {
+    if (a.heldT > 0 && a.state === 'alive') {
+      const h = !!cmd.interact, pr = h && !a._fPrev; a._fPrev = h; a.fHold = 0;
+      if (a.isHuman) a.prompt = this.findInteraction(a);
+      if (a.action) this.cancelAction(a);
+      if (pr) this.kickDog(a);
+      return;
+    }
     const held = cmd.interact && a.state === 'alive' && !(a.knockT > 0) && !(a.stunT > 0);
     const pressed = held && !a._fPrev, released = !held && a._fPrev;
     a._fPrev = held;
@@ -3779,13 +4180,13 @@ class World {
   onDeath(b, by, info, wasDown) {
     b.stats.deaths++;
     const killer = by && by !== b ? by : null;
-    if (killer && killer.teamId !== b.teamId) { killer.stats.kills++; killer.ult = Math.min(100, killer.ult + CONFIG.ULT.perKill); }
+    if (killer && killer.teamId !== b.teamId && !b.pet) { killer.stats.kills++; killer.ult = Math.min(100, killer.ult + CONFIG.ULT.perKill); }
     this.killfeed.push({ t: this.time, by: killer, b, region: info.region, weapon: info.weapon, bleed: info.bleed });
     this.emit({ type: 'death', b, by: killer, region: info.region });
   }
   checkWin() {
     if (this.phase === 'ended') return;
-    const up = side => this.agents.filter(a => a.side === side && a.state === 'alive').length;
+    const up = side => this.agents.filter(a => a.side === side && !a.pet && a.state === 'alive').length; // o Bolth não conta como sobrevivente
     for (const side of ['atk', 'def']) if (up(side) === 0) for (const a of this.agents) if (a.side === side && a.state === 'down') a.die(a.lastHitBy, { bleed: true });
     const atkUp = up('atk'), defUp = up('def');
     if (defUp === 0) this.end('atk', 'Todos os defensores eliminados');
@@ -3894,6 +4295,7 @@ function botsPickOperators(participants, service) {
 class Match {
   constructor(settings, participants) {
     this.settings = settings; this.participants = participants;
+    for (const p of participants) p.bolth = null; // Bolth: convocação e Comando de Elite valem 1 vez por partida
     this.round = 0; this.score = { alfa: 0, omega: 0 }; this.history = []; this.world = null; this.over = false; this.winner = null;
   }
   alfaSide(round) { const swaps = Math.floor((round - 1) / CONFIG.ROUND.swapEvery); const s = this.settings.startSide; return swaps % 2 === 0 ? s : (s === 'atk' ? 'def' : 'atk'); }
@@ -3931,7 +4333,7 @@ const NET = {
   ENTITY_ARRAYS: ['projectiles', 'smokes', 'fires', 'alarms', 'auras', 'pulses', 'snakes', 'mines', 'heats', 'drones', 'turrets', 'wires', 'boxes', 'traps', 'emitters', 'pjets', 'incinerators', 'cryos', 'footprints'],
   /** campos do agente que nunca vão pela rede (o cliente já tem ou não precisa) */
   AGENT_SKIP: new Set(['world', 'brain', 'p', 'op', 'loadout', 'cmd', 'stats', 'abilities', 'weapons', 'lastHitBy', 'burnBy', 'trail', 'visible', 'motionSeen', 'dmgDirs', 'prompt',
-    'noiseT', 'stepT', 'stepSide', 'animT', 'interactHeld', 'fHold', 'pid', 'isHuman']),
+    'noiseT', 'stepT', 'stepSide', 'animT', 'interactHeld', 'fHold', 'pid', 'isHuman', 'biteDone', 'kicks', 'lastHitT', 'kickAt']), /* Bolth: biteDone/kicks/kickAt só no servidor */
   /** campos privados: só para o próprio jogador (e aliados quando indicado) */
   /** entidades que não mudam depois de criadas (codificadas uma única vez) */
   STATIC_ENTITIES: new Set(['footprints']),
@@ -4016,6 +4418,8 @@ function sanitizeCmd(c) {
   out.aimH = c.aimH == null ? null : num(c.aimH, 0, 2.6, null);
   for (const k of ['fire', 'ads', 'sprint', 'crouch', 'leanL', 'leanR', 'interact', 'reload', 'grenade', 'special', 'ultimate', 'vault']) out[k] = c[k] === true;
   out.slot = (c.slot === 'primary' || c.slot === 'secondary') ? c.slot : null;
+  out.dogCmd = (Number.isInteger(c.dogCmd) && c.dogCmd >= 1 && c.dogCmd <= 5) ? c.dogCmd : 0;
+  out.dogX = num(c.dogX, -5000, 5000, 0); out.dogY = num(c.dogY, -5000, 5000, 0);
   return out;
 }
 /** nome de jogador seguro (sem HTML, tamanho limitado) */
